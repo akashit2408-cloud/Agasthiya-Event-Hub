@@ -16,26 +16,68 @@ export default function StaffPage() {
   useEffect(() => {
     async function fetchStaff() {
       try {
-        const todayStr = new Date().toISOString().slice(0, 10);
+        const todayDate = new Date();
+        const todayStr = todayDate.toLocaleDateString("en-CA");
+        const tomorrowDate = new Date(todayDate);
+        tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+        const tomorrowStr = tomorrowDate.toLocaleDateString("en-CA");
+
         const [
           { data: staffData, error: staffError },
-          { data: todayEvents }
+          { data: upcomingEvents }
         ] = await Promise.all([
           supabase.from("staff").select("*").order("role").order("name"),
-          supabase.from("events").select("event_staff(staff_id)").eq("event_date", todayStr)
+          supabase
+            .from("events")
+            .select("id, title, event_date, status, event_staff(staff_id)")
+            .gte("event_date", todayStr)
+            .order("event_date", { ascending: true })
         ]);
 
         if (staffError) throw staffError;
 
-        const assignedStaffIds = new Set();
-        (todayEvents || []).forEach(ev => {
-          (ev.event_staff || []).forEach((s: any) => assignedStaffIds.add(s.staff_id));
+        const staffDatesMap = new Map<string, string[]>();
+        (upcomingEvents || []).forEach((ev: any) => {
+          const st = ev.status?.toLowerCase();
+          if (st === "cancelled" || st === "canceled" || st === "completed") return;
+          (ev.event_staff || []).forEach((s: any) => {
+            if (!s.staff_id) return;
+            const list = staffDatesMap.get(s.staff_id) || [];
+            if (!list.includes(ev.event_date)) {
+              list.push(ev.event_date);
+              staffDatesMap.set(s.staff_id, list);
+            }
+          });
         });
 
-        const staffWithDynamicStatus = (staffData || []).map(s => ({
-          ...s,
-          status: assignedStaffIds.has(s.id) ? "Assigned" : "Available"
-        }));
+        const formatAssignedDate = (dateStr: string) => {
+          if (dateStr === todayStr) return "Today";
+          if (dateStr === tomorrowStr) return "Tomorrow";
+          try {
+            return new Date(`${dateStr}T00:00:00`).toLocaleDateString("en-IN", {
+              day: "numeric",
+              month: "short",
+            });
+          } catch {
+            return dateStr;
+          }
+        };
+
+        const staffWithDynamicStatus = (staffData || []).map((s: any) => {
+          const dates = staffDatesMap.get(s.id) || [];
+          const isAssigned = dates.length > 0;
+          const primaryLabel = isAssigned ? formatAssignedDate(dates[0]) : null;
+          const assignedLabel =
+            isAssigned && dates.length > 1
+              ? `${primaryLabel} (+${dates.length - 1})`
+              : primaryLabel;
+
+          return {
+            ...s,
+            status: isAssigned ? "Assigned" : "Available",
+            assignedLabel,
+          };
+        });
 
         setStaff(staffWithDynamicStatus);
       } catch (err) {
@@ -107,6 +149,10 @@ export default function StaffPage() {
       <div className="px-5 space-y-3">
         {loading ? (
           <ListRowSkeleton count={6} />
+        ) : filteredStaff.length === 0 ? (
+          <div className="py-16 text-center">
+            <p className="text-sm font-bold text-gray-400">No crew members found</p>
+          </div>
         ) : (
           filteredStaff.map((member, index) => <StaffCard key={member.id || index} {...member} />)
         )}
@@ -120,7 +166,7 @@ export default function StaffPage() {
   );
 }
 
-function StaffCard({ id, name, role, status, avatar_seed, mobile }: any) {
+function StaffCard({ id, name, role, status, assignedLabel, avatar_seed, mobile }: any) {
   const statusStyles: any = {
     Available: "text-success bg-green-100",
     Assigned: "text-orange-600 bg-orange-100",
@@ -144,8 +190,8 @@ function StaffCard({ id, name, role, status, avatar_seed, mobile }: any) {
       </div>
       
       <div className="flex items-center gap-2">
-        <span className={cn("px-2 py-0.5 text-[8px] font-black rounded-full uppercase", statusStyles[status])}>
-          {status}
+        <span className={cn("px-2.5 py-0.5 text-[9px] font-black rounded-full uppercase whitespace-nowrap", statusStyles[status])}>
+          {status === "Assigned" && assignedLabel ? `Assigned • ${assignedLabel}` : status}
         </span>
         <Link href={`/staff/${id}/edit`} className="p-2 bg-gray-50 rounded-xl shadow-none border border-gray-100 active:scale-95 transition-transform">
           <Pencil size={14} className="text-gray-600" />
