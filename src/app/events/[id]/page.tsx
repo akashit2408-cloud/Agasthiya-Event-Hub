@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, Calendar, MapPin, Users, Truck, Layers, ExternalLink, Edit2, Info, ImageIcon, ChevronRight, Phone } from "lucide-react";
+import { ChevronLeft, Calendar, MapPin, Users, Truck, Layers, ExternalLink, Edit2, Info, ImageIcon, ChevronRight, Phone, IndianRupee } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type MouseEvent } from "react";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,35 @@ export default function EventDetailsPage() {
   const [showCompleteModal, setShowCompleteModal] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
   const [selectedStaffForPayment, setSelectedStaffForPayment] = useState<any>(null);
+  const [paidAmount, setPaidAmount] = useState<number>(0);
+  const [showCollectBox, setShowCollectBox] = useState(false);
+  const [collectAmount, setCollectAmount] = useState<string>("");
+  const [collectMethod, setCollectMethod] = useState<string>("Cash");
+  const [isCollecting, setIsCollecting] = useState(false);
+
+  const handleCollectBalance = async () => {
+    const amountNum = Number(collectAmount);
+    if (!event || !amountNum || amountNum <= 0) return;
+    setIsCollecting(true);
+    try {
+      const { error } = await supabase.from("payments").insert({
+        event_id: event.id,
+        customer_id: event.customer_id || null,
+        amount: amountNum,
+        method: collectMethod,
+        status: "Paid",
+        notes: "Balance collected",
+      });
+      if (error) throw error;
+      setPaidAmount((prev) => prev + amountNum);
+      setCollectAmount("");
+      setShowCollectBox(false);
+    } catch (err: any) {
+      alert("Failed to record payment: " + (err.message || "Unknown error"));
+    } finally {
+      setIsCollecting(false);
+    }
+  };
 
   const handleShare = async () => {
     if (!event) return;
@@ -238,28 +267,37 @@ ${previewUrl ? `📎 *View Invitation:*\n${previewUrl}\n\n` : ''}*AE | Agasthiya
     const eventId = params.id;
     async function fetchEventDetails() {
       try {
-        const { data: eventData, error } = await supabase
-          .from("events")
-          .select(`
-            id, title, event_category, event_type, location, map_link, event_date, event_time, status, notes, total_amount, invitation_url, remark, drop_sequence,
-            customers (name, mobile, address),
-            event_setups (
-              quantity,
-              setups (name, category)
-            ),
-            vehicles (name, registration_number),
-            event_staff (
-              assigned_role,
-              is_playing_dj,
-              payment_status,
-              payment_method,
-              staff (id, name, role, mobile, gpay_number, avatar_seed)
-            )
-          `)
-          .eq("id", eventId)
-          .single();
+        const [{ data: eventData, error }, { data: paymentRows }] = await Promise.all([
+          supabase
+            .from("events")
+            .select(`
+              id, customer_id, title, event_category, event_type, location, map_link, event_date, event_time, status, notes, total_amount, invitation_url, remark, drop_sequence,
+              customers (name, mobile, address),
+              event_setups (
+                quantity,
+                setups (name, category)
+              ),
+              vehicles (name, registration_number),
+              event_staff (
+                assigned_role,
+                is_playing_dj,
+                payment_status,
+                payment_method,
+                staff (id, name, role, mobile, gpay_number, avatar_seed)
+              )
+            `)
+            .eq("id", eventId)
+            .single(),
+          supabase.from("payments").select("amount, status").eq("event_id", eventId),
+        ]);
           
         if (error) throw error;
+
+        const paidSum = (paymentRows || []).reduce(
+          (sum: number, p: any) => (p.status === "Paid" ? sum + Number(p.amount || 0) : sum),
+          0
+        );
+        setPaidAmount(paidSum);
         
         // Format to match old structure
         const formattedEvent = {
@@ -517,6 +555,93 @@ ${previewUrl ? `📎 *View Invitation:*\n${previewUrl}\n\n` : ''}*AE | Agasthiya
             </div>
           </div>
         </div>
+
+        {(Number(event.total_amount || 0) > 0 || paidAmount > 0) && (() => {
+          const totalAmt = Number(event.total_amount || 0);
+          const balanceAmt = Math.max(0, totalAmt - paidAmount);
+          return (
+            <div className="bg-card rounded-3xl p-5 border border-gray-100 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <IndianRupee size={18} />
+                  </div>
+                  <h3 className="text-sm font-black text-gray-900 uppercase tracking-wider">Payment & Balance</h3>
+                </div>
+                {balanceAmt > 0 && !showCollectBox && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCollectAmount(String(balanceAmt));
+                      setShowCollectBox(true);
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-bold active:scale-95 transition-transform"
+                  >
+                    Collect Balance
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-white rounded-2xl p-2.5 border border-gray-100">
+                  <p className="text-[10px] font-black text-gray-400 uppercase">Total</p>
+                  <p className="text-xs font-black text-gray-900 mt-0.5">₹{totalAmt.toLocaleString("en-IN")}</p>
+                </div>
+                <div className="bg-white rounded-2xl p-2.5 border border-gray-100">
+                  <p className="text-[10px] font-black text-gray-400 uppercase">Paid</p>
+                  <p className="text-xs font-black text-emerald-600 mt-0.5">₹{paidAmount.toLocaleString("en-IN")}</p>
+                </div>
+                <div className="bg-white rounded-2xl p-2.5 border border-gray-100">
+                  <p className="text-[10px] font-black text-gray-400 uppercase">Balance</p>
+                  <p className={`text-xs font-black mt-0.5 ${balanceAmt > 0 ? "text-orange-600" : "text-emerald-600"}`}>
+                    ₹{balanceAmt.toLocaleString("en-IN")}
+                  </p>
+                </div>
+              </div>
+
+              {showCollectBox && (
+                <div className="bg-white rounded-2xl p-3 border border-gray-100 space-y-2.5">
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      min="1"
+                      value={collectAmount}
+                      onChange={(e) => setCollectAmount(e.target.value)}
+                      placeholder="Amount"
+                      className="flex-1 bg-gray-50 rounded-xl px-3 py-2 text-sm font-bold outline-none"
+                    />
+                    <select
+                      value={collectMethod}
+                      onChange={(e) => setCollectMethod(e.target.value)}
+                      className="bg-gray-50 rounded-xl px-3 py-2 text-xs font-bold outline-none"
+                    >
+                      <option value="Cash">Cash</option>
+                      <option value="GPay">GPay</option>
+                      <option value="Bank Transfer">Bank</option>
+                    </select>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowCollectBox(false)}
+                      className="flex-1 py-2 rounded-xl bg-gray-100 text-gray-600 text-xs font-bold"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isCollecting || !Number(collectAmount)}
+                      onClick={handleCollectBalance}
+                      className="flex-1 py-2 rounded-xl bg-primary text-white text-xs font-bold disabled:opacity-50"
+                    >
+                      {isCollecting ? "Saving..." : "Save Payment"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         <div className="space-y-3">
           <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest">Actions</h3>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, Calendar, MapPin, Truck, Phone, User, Link as LinkIcon, Layers, Camera, X, ImageIcon, MessageSquare, AlertCircle } from "lucide-react";
+import { ChevronLeft, Calendar, MapPin, Truck, Phone, User, Link as LinkIcon, Layers, Camera, X, ImageIcon, MessageSquare, AlertCircle, IndianRupee } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, useRef } from "react";
 import { supabase } from "@/lib/supabase";
@@ -21,6 +21,9 @@ export default function EditEventPage() {
   const [dropSequence, setDropSequence] = useState<string>("None");
   const [customVehicleName, setCustomVehicleName] = useState<string>("");
   const [showAllStaff, setShowAllStaff] = useState(false);
+  const [totalAmountInput, setTotalAmountInput] = useState<string>("");
+  const [alreadyPaid, setAlreadyPaid] = useState<number>(0);
+  const [collectAmountInput, setCollectAmountInput] = useState<string>("");
   const [selectedSetups, setSelectedSetups] = useState<Record<string, number>>({});
   const [resourceCategory, setResourceCategory] = useState<"Setup" | "Equipment">("Setup");
   const [saving, setSaving] = useState(false);
@@ -95,19 +98,29 @@ export default function EditEventPage() {
 
       const eventId = params.id;
       if (eventId) {
-        const { data: eData } = await supabase
-          .from("events")
-          .select(`
-            *,
-            customers (name, mobile, address),
-            event_setups (setup_id, quantity),
-            event_staff (staff_id, assigned_role, is_playing_dj, payment_status, payment_method)
-          `)
-          .eq("id", eventId)
-          .single();
+        const [{ data: eData }, { data: paymentRows }] = await Promise.all([
+          supabase
+            .from("events")
+            .select(`
+              *,
+              customers (name, mobile, address),
+              event_setups (setup_id, quantity),
+              event_staff (staff_id, assigned_role, is_playing_dj, payment_status, payment_method)
+            `)
+            .eq("id", eventId)
+            .single(),
+          supabase.from("payments").select("amount, status").eq("event_id", eventId),
+        ]);
+
+        const paidSum = (paymentRows || []).reduce(
+          (sum: number, p: any) => (p.status === "Paid" ? sum + Number(p.amount || 0) : sum),
+          0
+        );
+        setAlreadyPaid(paidSum);
 
         if (eData) {
           setEventData(eData);
+          setTotalAmountInput(eData.total_amount ? String(eData.total_amount) : "");
           if (eData.event_date) setEventDate(eData.event_date);
           if (eData.invitation_url) setInvitationImage(eData.invitation_url);
           if (eData.remark) setRemark(eData.remark);
@@ -305,6 +318,18 @@ export default function EditEventPage() {
           setupEntries.map(([setupId, quantity]) => ({ event_id: params.id, setup_id: setupId, quantity }))
         );
         if (setupInsErr) console.error("Error upserting setups:", setupInsErr);
+      }
+
+      const collectAmount = Number(form.get("collect_amount") || 0);
+      if (collectAmount > 0) {
+        await supabase.from("payments").insert({
+          event_id: params.id,
+          customer_id: customerId,
+          amount: collectAmount,
+          method: "Cash",
+          status: "Paid",
+          notes: "Balance collected",
+        });
       }
 
       setSaving(false);
@@ -519,7 +544,38 @@ export default function EditEventPage() {
           )}
         </div>
         <InputField name="notes" label="Additional Notes" icon={<Layers size={18} />} placeholder="Any other specific requirements?" defaultValue={eventData?.notes || ""} />
-        <InputField name="total_amount" label="Total Amount" type="number" icon={<Calendar size={18} />} placeholder="0" defaultValue={eventData?.total_amount || 0} />
+        <div className="bg-gray-50/70 rounded-2xl p-4 space-y-3 border border-gray-100">
+          <div className="grid grid-cols-2 gap-3">
+            <InputField
+              name="total_amount"
+              label="Total Amount (Optional)"
+              type="number"
+              min="0"
+              icon={<IndianRupee size={16} />}
+              placeholder="0"
+              value={totalAmountInput}
+              onChange={(e: any) => setTotalAmountInput(e.target.value)}
+            />
+            <InputField
+              name="collect_amount"
+              label="Collect Now (Optional)"
+              type="number"
+              min="0"
+              icon={<IndianRupee size={16} />}
+              placeholder="0"
+              value={collectAmountInput}
+              onChange={(e: any) => setCollectAmountInput(e.target.value)}
+            />
+          </div>
+          <div className="flex items-center justify-between px-3 py-2.5 bg-white rounded-xl border border-gray-100 text-xs">
+            <span className="font-bold text-gray-500">
+              Paid: ₹{(alreadyPaid + Number(collectAmountInput || 0)).toLocaleString("en-IN")}
+            </span>
+            <span className="font-black text-primary">
+              Balance Remaining: ₹{Math.max(0, Number(totalAmountInput || 0) - alreadyPaid - Number(collectAmountInput || 0)).toLocaleString("en-IN")}
+            </span>
+          </div>
+        </div>
 
         <div className="space-y-3">
           <div className="flex items-center justify-between">

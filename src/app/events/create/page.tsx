@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 
 import { Suspense, useEffect, useState, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, Calendar, MapPin, Phone, User, Link as LinkIcon, Layers, Camera, X, ImageIcon, MessageSquare, Truck, AlertCircle } from "lucide-react";
+import { ChevronLeft, Calendar, MapPin, Phone, User, Link as LinkIcon, Layers, Camera, X, ImageIcon, MessageSquare, Truck, AlertCircle, IndianRupee } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +23,8 @@ function CreateEventFormContent() {
   const [dropSequence, setDropSequence] = useState<string>("None");
   const [customVehicleName, setCustomVehicleName] = useState<string>("");
   const [showAllStaff, setShowAllStaff] = useState(false);
+  const [totalAmountInput, setTotalAmountInput] = useState<string>("");
+  const [advanceAmountInput, setAdvanceAmountInput] = useState<string>("");
   const [selectedSetups, setSelectedSetups] = useState<Record<string, number>>({});
   const [resourceCategory, setResourceCategory] = useState<"Setup" | "Equipment">("Setup");
   const [saving, setSaving] = useState(false);
@@ -324,6 +326,18 @@ function CreateEventFormContent() {
       );
     }
 
+    const advanceAmount = Number(form.get("advance_amount") || 0);
+    if (advanceAmount > 0) {
+      await supabase.from("payments").insert({
+        event_id: newEvent.id,
+        customer_id: customerId,
+        amount: advanceAmount,
+        method: "Cash",
+        status: "Paid",
+        notes: "Advance",
+      });
+    }
+
     setSaving(false);
     router.push("/events");
   }
@@ -558,7 +572,36 @@ function CreateEventFormContent() {
             `}} />
           </div>
         </div>
-        <InputField name="total_amount" label="Total Amount" type="number" icon={<Calendar size={18} />} placeholder="0" />
+        <div className="bg-gray-50/70 rounded-2xl p-4 space-y-3 border border-gray-100">
+          <div className="grid grid-cols-2 gap-3">
+            <InputField
+              name="total_amount"
+              label="Total Amount (Optional)"
+              type="number"
+              min="0"
+              icon={<IndianRupee size={16} />}
+              placeholder="0"
+              value={totalAmountInput}
+              onChange={(e: any) => setTotalAmountInput(e.target.value)}
+            />
+            <InputField
+              name="advance_amount"
+              label="Advance Paid (Optional)"
+              type="number"
+              min="0"
+              icon={<IndianRupee size={16} />}
+              placeholder="0"
+              value={advanceAmountInput}
+              onChange={(e: any) => setAdvanceAmountInput(e.target.value)}
+            />
+          </div>
+          <div className="flex items-center justify-between px-3 py-2.5 bg-white rounded-xl border border-gray-100">
+            <span className="text-xs font-bold text-gray-500">Balance Remaining</span>
+            <span className="text-sm font-black text-primary">
+              ₹{Math.max(0, Number(totalAmountInput || 0) - Number(advanceAmountInput || 0)).toLocaleString("en-IN")}
+            </span>
+          </div>
+        </div>
 
         <div className="space-y-3">
           <div className="flex items-center justify-between">
