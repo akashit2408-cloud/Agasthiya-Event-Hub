@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { AnimatePresence } from "framer-motion";
 import BottomNav from "./BottomNav";
 import SplashScreen from "./SplashScreen";
 
@@ -40,10 +41,9 @@ export default function MobileLayout({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (!showSplash) return;
 
-    // Fallback timer so slow/stalled video never blocks the app for long
     const timer = setTimeout(() => {
       handleSplashComplete();
-    }, 4500);
+    }, 2400);
     return () => clearTimeout(timer);
   }, [showSplash, handleSplashComplete]);
 
@@ -61,7 +61,9 @@ export default function MobileLayout({ children }: { children: React.ReactNode }
 
   return (
     <div className="mobile-container flex flex-col min-h-screen bg-white">
-      {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
+      <AnimatePresence>
+        {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
+      </AnimatePresence>
       <main className={`flex-1 ${showBottomNav ? "pb-20" : ""}`}>
         {children}
       </main>
