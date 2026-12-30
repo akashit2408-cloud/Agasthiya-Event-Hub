@@ -159,12 +159,15 @@ ${previewUrl ? `📎 *View Invitation:*\n${previewUrl}\n\n` : ''}*AE | Agasthiya
     }, 500);
   };
 
-  const handleStaffPaymentSubmit = async (method: "Cash" | "GPay") => {
+  const handleStaffPaymentSubmit = async (method: "Cash" | "GPay" | "Paid" | "Unpaid") => {
     try {
+      const nextStatus = method === "Unpaid" ? "Unpaid" : "Paid";
+      const nextMethod = method === "Unpaid" ? null : method;
+
       // Update in database
       const { error } = await supabase
         .from('event_staff')
-        .update({ payment_status: 'Paid', payment_method: method })
+        .update({ payment_status: nextStatus, payment_method: nextMethod })
         .eq('event_id', event?.id)
         .eq('staff_id', selectedStaffForPayment.id);
 
@@ -173,7 +176,7 @@ ${previewUrl ? `📎 *View Invitation:*\n${previewUrl}\n\n` : ''}*AE | Agasthiya
       // Update local state
       setStaff(staff.map(s => 
         s.id === selectedStaffForPayment.id 
-          ? { ...s, payment_status: 'Paid', payment_method: method }
+          ? { ...s, payment_status: nextStatus, payment_method: nextMethod }
           : s
       ));
 
@@ -761,9 +764,9 @@ ${previewUrl ? `📎 *View Invitation:*\n${previewUrl}\n\n` : ''}*AE | Agasthiya
               </div>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
               <p className="text-sm text-gray-500 text-center mb-2">How would you like to mark this payment?</p>
-              <div className="grid grid-cols-2 gap-3 pt-2">
+              <div className="grid grid-cols-2 gap-3 pt-1">
                 <button 
                   onClick={() => handleStaffPaymentSubmit('Cash')}
                   className="w-full py-4 bg-gray-100 text-gray-700 rounded-2xl font-black text-sm uppercase tracking-widest active:scale-95 transition-transform"
@@ -777,6 +780,20 @@ ${previewUrl ? `📎 *View Invitation:*\n${previewUrl}\n\n` : ''}*AE | Agasthiya
                   Pay GPay
                 </button>
               </div>
+              <button
+                onClick={() => handleStaffPaymentSubmit('Paid')}
+                className="w-full py-3.5 bg-emerald-500 text-white rounded-2xl font-black text-sm uppercase tracking-widest active:scale-95 transition-transform shadow-lg shadow-emerald-500/25"
+              >
+                Mark as Paid
+              </button>
+              {selectedStaffForPayment.payment_status === 'Paid' && (
+                <button
+                  onClick={() => handleStaffPaymentSubmit('Unpaid')}
+                  className="w-full py-3 bg-red-50 text-red-600 rounded-2xl font-black text-xs uppercase tracking-widest active:scale-95 transition-transform"
+                >
+                  Mark as Unpaid
+                </button>
+              )}
             </div>
           </div>
           </div>
