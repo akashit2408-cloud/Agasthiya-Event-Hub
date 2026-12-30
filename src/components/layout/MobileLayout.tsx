@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence } from "framer-motion";
 import BottomNav from "./BottomNav";
 import SplashScreen from "./SplashScreen";
 
@@ -43,7 +42,7 @@ export default function MobileLayout({ children }: { children: React.ReactNode }
 
     const timer = setTimeout(() => {
       handleSplashComplete();
-    }, 2800);
+    }, 2400);
     return () => clearTimeout(timer);
   }, [showSplash, handleSplashComplete]);
 
@@ -54,18 +53,14 @@ export default function MobileLayout({ children }: { children: React.ReactNode }
   if (isCheckingAuth || (!isAuthenticated && !isAuthPage)) {
     return (
       <div className="mobile-container flex flex-col min-h-screen bg-[#050914]">
-        <AnimatePresence>
-          {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
-        </AnimatePresence>
+        {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
       </div>
     );
   }
 
   return (
     <div className="mobile-container flex flex-col min-h-screen bg-white">
-      <AnimatePresence>
-        {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
-      </AnimatePresence>
+      {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
       <main className={`flex-1 ${showBottomNav ? "pb-20" : ""}`}>
         {children}
       </main>
