@@ -45,16 +45,16 @@ export async function POST(req: Request) {
       new Set([
         process.env.GROQ_VISION_MODEL,
         "meta-llama/llama-4-scout-17b-16e-instruct",
+        "qwen/qwen3.8-27b",
         "meta-llama/llama-4-maverick-17b-128e-instruct",
       ].filter((m): m is string => Boolean(m && m.trim())))
     );
 
-    let response: Response | null = null;
-    for (const model of candidateModels) {
+    const callGroqVision = async (model: string) => {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 15000);
       try {
-        response = await fetch(GROQ_API_URL, {
+        return await fetch(GROQ_API_URL, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -84,11 +84,38 @@ export async function POST(req: Request) {
       } finally {
         clearTimeout(timeoutId);
       }
+    };
 
+    let response: Response | null = null;
+    for (const model of candidateModels) {
+      response = await callGroqVision(model);
       if (response.status !== 404) {
         break;
       }
       console.warn(`Groq model "${model}" returned 404, trying fallback...`);
+    }
+
+    // Dynamic discovery fallback if all static model IDs returned 404
+    if (response && response.status === 404) {
+      try {
+        const modelsRes = await fetch("https://api.groq.com/openai/v1/models", {
+          headers: { "Authorization": `Bearer ${apiKey}` },
+        });
+        if (modelsRes.ok) {
+          const modelsJson = await modelsRes.json();
+          const availableIds: string[] = (modelsJson.data || []).map((m: any) => m.id).filter(Boolean);
+          const dynamicModel = availableIds.find(
+            (id) =>
+              !candidateModels.includes(id) &&
+              /vision|scout|maverick|qwen3|multimodal|pixtral|llava/i.test(id)
+          );
+          if (dynamicModel) {
+            response = await callGroqVision(dynamicModel);
+          }
+        }
+      } catch (discoverErr) {
+        console.warn("Groq model discovery failed:", discoverErr);
+      }
     }
 
     if (!response) {
@@ -98,6 +125,10 @@ export async function POST(req: Request) {
     if (!response.ok) {
       const errorData = await response.text();
       console.error("Groq API error:", errorData);
+      let groqMessage = "";
+      try {
+        groqMessage = JSON.parse(errorData)?.error?.message || "";
+      } catch {}
 
       if (response.status === 401) {
         return NextResponse.json(
@@ -114,7 +145,7 @@ export async function POST(req: Request) {
       }
 
       return NextResponse.json(
-        { error: `AI service error: ${response.status}` },
+        { error: `AI service error: ${response.status}${groqMessage ? ` (${groqMessage})` : ""}` },
         { status: 500 }
       );
     }
