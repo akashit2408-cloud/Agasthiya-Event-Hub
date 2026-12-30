@@ -6,6 +6,7 @@ import { useEffect, useState, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import { formatEventDate } from "@/lib/demo-data";
 import Link from "next/link";
+import { EventCardSkeleton } from "@/components/ui/Skeleton";
 import {
   format,
   addMonths,
@@ -216,9 +217,7 @@ export default function CalendarPage() {
         {/* Events List */}
         <div className="space-y-4">
           {loading ? (
-            <div className="text-center py-10">
-              <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto"></div>
-            </div>
+            <EventCardSkeleton count={3} />
           ) : filteredEvents.length === 0 ? (
              <div className="bg-white rounded-2xl border border-gray-100 p-6 text-center shadow-sm">
                 <div className="w-12 h-12 mx-auto rounded-full bg-gray-50 flex items-center justify-center mb-3">

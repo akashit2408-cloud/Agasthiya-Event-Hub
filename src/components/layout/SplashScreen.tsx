@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
 
 interface SplashScreenProps {
@@ -8,36 +8,35 @@ interface SplashScreenProps {
 }
 
 export default function SplashScreen({ onComplete }: SplashScreenProps) {
-  const [mounted, setMounted] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const completedRef = useRef(false);
+
+  const finish = useCallback(() => {
+    if (completedRef.current) return;
+    completedRef.current = true;
+    onComplete?.();
+  }, [onComplete]);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    const video = videoRef.current;
+    if (!video) return;
 
-  useEffect(() => {
-    // Ensure video is muted and plays to bypass some mobile autoplay restrictions
-    if (videoRef.current) {
-      videoRef.current.defaultMuted = true;
-      videoRef.current.muted = true;
-      videoRef.current.playbackRate = 1.5; // Increase video speed by 50%
-      videoRef.current.play().catch((e) => {
-        console.warn("Autoplay prevented:", e);
-        // If autoplay fails, we just call onComplete so the user isn't stuck
-        if (onComplete) onComplete();
-      });
-    }
-  }, [mounted, onComplete]);
-
-  if (!mounted) return null;
+    video.defaultMuted = true;
+    video.muted = true;
+    video.playbackRate = 1.5;
+    video.play().catch((e) => {
+      console.warn("Autoplay prevented:", e);
+      finish();
+    });
+  }, [finish]);
 
   return (
-    <motion.div 
+    <motion.div
       className="fixed inset-0 z-[100] bg-black overflow-hidden flex items-center justify-center"
-      initial={{ opacity: 0 }}
+      initial={{ opacity: 1 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.5 }}
+      transition={{ duration: 0.3 }}
     >
       <video
         ref={videoRef}
@@ -45,16 +44,19 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         autoPlay
         muted
         playsInline
-        onEnded={() => {
-          if (onComplete) onComplete();
-        }}
-        onError={() => {
-          // Fallback if video fails to load
-          if (onComplete) onComplete();
-        }}
+        preload="auto"
+        onEnded={finish}
+        onError={finish}
       >
         <source src="/entrance_video.mp4" type="video/mp4" />
       </video>
+      <button
+        type="button"
+        onClick={finish}
+        className="absolute bottom-8 right-6 px-3.5 py-1.5 rounded-full bg-white/15 backdrop-blur-sm text-white/80 text-xs font-semibold hover:bg-white/25 transition-colors"
+      >
+        Skip
+      </button>
     </motion.div>
   );
 }

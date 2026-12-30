@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { formatShortDate } from "@/lib/demo-data";
+import { ListRowSkeleton } from "@/components/ui/Skeleton";
 
 const tabs = ["All", "Available", "Rented", "Maintenance"];
 
@@ -78,10 +79,7 @@ export default function RentalsPage() {
       {/* List */}
       <div className="p-5 space-y-4 overflow-y-auto">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-10">
-            <Loader2 className="animate-spin text-primary mb-2" size={32} />
-            <p className="text-sm font-medium text-gray-500">Connecting to Database...</p>
-          </div>
+          <ListRowSkeleton count={5} />
         ) : (
           rentals
             .filter(rental => activeTab === "All" || rental.status === activeTab)

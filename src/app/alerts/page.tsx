@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
 import Link from "next/link";
+import { ListRowSkeleton } from "@/components/ui/Skeleton";
 
 interface DynamicAlert {
   id: string;
@@ -112,10 +113,7 @@ export default function AlertsPage() {
 
       <div className="p-5 space-y-4">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-20">
-            <Loader2 className="animate-spin text-primary mb-3" size={32} />
-            <p className="text-sm font-bold text-gray-500">Scanning for alerts...</p>
-          </div>
+          <ListRowSkeleton count={4} />
         ) : alerts.length === 0 ? (
           <div className="py-20 flex flex-col items-center justify-center text-center px-4">
              <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mb-4 border-4 border-emerald-100/50 shadow-sm">

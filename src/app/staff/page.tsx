@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
 import Link from "next/link";
+import { ListRowSkeleton } from "@/components/ui/Skeleton";
 
 export default function StaffPage() {
   const [activeTab, setActiveTab] = useState("All");
@@ -105,7 +106,7 @@ export default function StaffPage() {
 
       <div className="px-5 space-y-3">
         {loading ? (
-          <p className="py-10 text-center text-sm font-medium text-gray-500">Loading crew...</p>
+          <ListRowSkeleton count={6} />
         ) : (
           filteredStaff.map((member, index) => <StaffCard key={member.id || index} {...member} />)
         )}

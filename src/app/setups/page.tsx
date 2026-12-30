@@ -4,6 +4,7 @@ import { Search, Layers, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
+import { ListRowSkeleton } from "@/components/ui/Skeleton";
 
 export default function SetupsPage() {
   const [activeTab, setActiveTab] = useState("All");
@@ -149,7 +150,7 @@ export default function SetupsPage() {
 
       <div className="px-5 space-y-4">
         {loading ? (
-          <p className="py-10 text-center text-sm font-medium text-gray-500">Loading setups...</p>
+          <ListRowSkeleton count={5} />
         ) : (
           filteredSetups.length === 0 ? (
             <div className="py-20 text-center">

@@ -1,63 +1,68 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import BottomNav from "./BottomNav";
 import SplashScreen from "./SplashScreen";
 
 export default function MobileLayout({ children }: { children: React.ReactNode }) {
-  const [showSplash, setShowSplash] = useState(() => {
-    if (typeof window === "undefined") return true;
-    return !sessionStorage.getItem("hasSeenSplash");
-  });
-  const [isAuthenticated, setIsAuthenticated] = useState(true); // Assume true initially to prevent flash, then check
+  const [showSplash, setShowSplash] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const pathname = usePathname();
   const router = useRouter();
 
-  const handleSplashComplete = () => {
+  const handleSplashComplete = useCallback(() => {
     setShowSplash(false);
-    sessionStorage.setItem("hasSeenSplash", "true");
-  };
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("hasSeenSplash", "true");
+    }
+  }, []);
 
   useEffect(() => {
-    if (!showSplash) {
-      return;
+    if (typeof window === "undefined") return;
+
+    if (!sessionStorage.getItem("hasSeenSplash")) {
+      setShowSplash(true);
     }
 
-    // Fallback timer just in case the video fails to load or play
-    // Increased to 15 seconds so longer videos don't get accidentally cut off
-    const timer = setTimeout(() => {
-      handleSplashComplete();
-    }, 15000); // 15 seconds fallback
-    return () => clearTimeout(timer);
-  }, [showSplash]);
+    const auth = localStorage.getItem("isAuthenticated") === "true";
+    setIsAuthenticated(auth);
+    setIsCheckingAuth(false);
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const auth = localStorage.getItem("isAuthenticated") === "true";
-      setIsAuthenticated(auth);
-      setIsCheckingAuth(false);
-      
-      if (!auth && pathname !== "/login") {
-        router.push("/login");
-      } else if (auth && pathname === "/login") {
-        router.push("/");
-      }
+    if (!auth && pathname !== "/login") {
+      router.replace("/login");
+    } else if (auth && pathname === "/login") {
+      router.replace("/");
     }
   }, [pathname, router]);
 
-  if (showSplash || isCheckingAuth) {
-    return <SplashScreen onComplete={handleSplashComplete} />;
-  }
+  useEffect(() => {
+    if (!showSplash) return;
+
+    // Fallback timer so slow/stalled video never blocks the app for long
+    const timer = setTimeout(() => {
+      handleSplashComplete();
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [showSplash, handleSplashComplete]);
 
   const isAuthPage = pathname === "/login";
   const isTopLevelPage = ["/", "/events", "/setups", "/staff", "/more"].includes(pathname);
   const showBottomNav = isTopLevelPage && !isAuthPage;
 
+  if (isCheckingAuth || (!isAuthenticated && !isAuthPage)) {
+    return (
+      <div className="mobile-container flex flex-col min-h-screen bg-white">
+        {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
+      </div>
+    );
+  }
+
   return (
     <div className="mobile-container flex flex-col min-h-screen bg-white">
-      <main className={`flex-1 ${showBottomNav ? 'pb-20' : ''}`}>
+      {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
+      <main className={`flex-1 ${showBottomNav ? "pb-20" : ""}`}>
         {children}
       </main>
       {showBottomNav && <BottomNav />}

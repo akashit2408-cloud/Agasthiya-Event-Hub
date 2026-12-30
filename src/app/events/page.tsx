@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { formatEventDate } from "@/lib/demo-data";
+import { EventCardSkeleton } from "@/components/ui/Skeleton";
 
 const tabs = ["All", "Today", "Upcoming", "Completed", "Cancelled"];
 
@@ -29,6 +30,7 @@ export default function EventsPage() {
         const { error } = await supabase.from('events').delete().neq('id', '00000000-0000-0000-0000-000000000000');
         if (!error) {
           setEvents([]);
+          try { sessionStorage.removeItem("events_cache_v1"); } catch {}
         } else {
           console.error("Failed to delete all events", error);
           alert("Failed to delete events: " + error.message);
@@ -47,7 +49,9 @@ export default function EventsPage() {
           console.error("RLS prevented deletion");
           alert("Failed to delete event: Row Level Security (RLS) is preventing deletion. Please check your Supabase policies.");
         } else {
-          setEvents(events.filter(e => e.id !== eventId));
+          const updated = events.filter(e => e.id !== eventId);
+          setEvents(updated);
+          try { sessionStorage.setItem("events_cache_v1", JSON.stringify(updated)); } catch {}
         }
       }
     } catch (err: any) {
@@ -60,6 +64,17 @@ export default function EventsPage() {
   };
 
   useEffect(() => {
+    try {
+      const cached = sessionStorage.getItem("events_cache_v1");
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) {
+          setEvents(parsed);
+          setLoading(false);
+        }
+      }
+    } catch {}
+
     async function fetchEvents() {
       try {
         const { data, error } = await supabase
@@ -78,7 +93,8 @@ export default function EventsPage() {
               staff (id, name, role, mobile, avatar_seed)
             )
           `)
-          .order("created_at", { ascending: false });
+          .order("created_at", { ascending: false })
+          .limit(100);
 
         if (error) throw error;
 
@@ -106,9 +122,11 @@ export default function EventsPage() {
         }));
 
         setEvents(formattedEvents);
+        try {
+          sessionStorage.setItem("events_cache_v1", JSON.stringify(formattedEvents));
+        } catch {}
       } catch (err) {
         console.error("Error fetching events:", err);
-        setEvents([]);
       } finally {
         setLoading(false);
       }
@@ -197,7 +215,7 @@ export default function EventsPage() {
 
       <div className="p-5 space-y-4 overflow-y-auto">
         {loading ? (
-          <p className="py-10 text-center text-sm font-medium text-gray-500">Loading events...</p>
+          <EventCardSkeleton count={4} />
         ) : filteredEvents.length === 0 ? (
           <div className="py-20 flex flex-col items-center justify-center text-center px-4">
              <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-3">

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
+import { ListRowSkeleton } from "@/components/ui/Skeleton";
 
 export default function VehiclesPage() {
   const router = useRouter();
@@ -58,7 +59,7 @@ export default function VehiclesPage() {
       </div>
       <div className="p-5 space-y-4">
         {loading ? (
-          <p className="py-10 text-center text-sm font-medium text-gray-500">Loading vehicles...</p>
+          <ListRowSkeleton count={4} />
         ) : (
           vehicles.map((vehicle, index) => <VehicleCard key={vehicle.id || index} {...vehicle} />)
         )}

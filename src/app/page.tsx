@@ -1,10 +1,12 @@
 "use client";
 
-import { Bell, Calendar, Users, Truck, Layers, Plus, MapPin, Clock } from "lucide-react";
+import { Bell, Calendar, Users, Truck, Layers, Plus, MapPin, Clock, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { useEffect, useState, useCallback } from "react";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { formatEventDate } from "@/lib/demo-data";
+
+const DASHBOARD_CACHE_KEY = "dashboard_cache_v1";
 
 export default function Dashboard() {
   const [summary, setSummary] = useState<any>({
@@ -20,101 +22,153 @@ export default function Dashboard() {
   const [tomorrowEventsCount, setTomorrowEventsCount] = useState(0);
   const [adminName, setAdminName] = useState("Mari");
   const [isLoaded, setIsLoaded] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  const fetchDashboard = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setFetchError("Supabase is not configured. Check environment variables.");
+      setIsLoaded(true);
+      return;
+    }
+
+    setFetchError(null);
+    try {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const tomorrowStr = tomorrow.toISOString().slice(0, 10);
+
+      const [
+        staffRes,
+        setupsRes,
+        vehiclesRes,
+        todayEventsRes,
+        tomorrowEventsRes,
+        eventDataRes,
+      ] = await Promise.all([
+        supabase.from("staff").select("id", { count: "exact", head: true }),
+        supabase.from("setups").select("id", { count: "exact", head: true }),
+        supabase.from("vehicles").select("id", { count: "exact", head: true }),
+        supabase.from("events").select("id, vehicle_id, event_staff(staff_id), event_setups(setup_id)").eq("event_date", todayStr),
+        supabase.from("events").select("id", { count: "exact", head: true }).eq("event_date", tomorrowStr),
+        supabase.from("events")
+          .select(`
+            id, title, event_type, location, map_link, event_date, event_time, status,
+            event_setups (
+              quantity,
+              setups (name)
+            ),
+            event_staff (staff (name))
+          `)
+          .gte("event_date", todayStr)
+          .order("event_date")
+          .order("event_time")
+          .limit(5),
+      ]);
+
+      const firstError =
+        staffRes.error ||
+        setupsRes.error ||
+        vehiclesRes.error ||
+        todayEventsRes.error ||
+        tomorrowEventsRes.error ||
+        eventDataRes.error;
+
+      if (firstError) {
+        throw firstError;
+      }
+
+      const totalStaffCount = staffRes.count || 0;
+      const totalSetupsCount = setupsRes.count || 0;
+      const totalVehiclesCount = vehiclesRes.count || 0;
+      const todayEventsData = todayEventsRes.data || [];
+
+      const assignedStaffIds = new Set();
+      const assignedSetupIds = new Set();
+      const assignedVehicleIds = new Set();
+
+      todayEventsData.forEach((ev: any) => {
+        if (ev.vehicle_id) assignedVehicleIds.add(ev.vehicle_id);
+        (ev.event_staff || []).forEach((s: any) => assignedStaffIds.add(s.staff_id));
+        (ev.event_setups || []).forEach((s: any) => assignedSetupIds.add(s.setup_id));
+      });
+
+      const nextSummary = {
+        todays_events: todayEventsData.length,
+        total_staff: totalStaffCount,
+        available_staff: Math.max(0, totalStaffCount - assignedStaffIds.size),
+        total_setups: totalSetupsCount,
+        available_setups: Math.max(0, totalSetupsCount - assignedSetupIds.size),
+        total_vehicles: totalVehiclesCount,
+        available_vehicles: Math.max(0, totalVehiclesCount - assignedVehicleIds.size),
+      };
+
+      const nextTomorrowCount = tomorrowEventsRes.count || 0;
+      const formattedEvents = (eventDataRes.data || []).map((e: any) => ({
+        ...e,
+        setup_name: e.event_setups?.map((es: any) => `${es.setups?.name} (${es.quantity})`).join(", ") || null,
+        staff_count: e.event_staff?.length || 0,
+      }));
+
+      setSummary(nextSummary);
+      setTomorrowEventsCount(nextTomorrowCount);
+      setEvents(formattedEvents);
+
+      try {
+        sessionStorage.setItem(
+          DASHBOARD_CACHE_KEY,
+          JSON.stringify({
+            summary: nextSummary,
+            tomorrowEventsCount: nextTomorrowCount,
+            events: formattedEvents,
+          })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    } catch (err: any) {
+      console.error("Error fetching dashboard:", err);
+      const isAbort = err?.name === "AbortError" || err?.message?.includes("aborted");
+      setFetchError(
+        isAbort
+          ? "Connection timed out. Tap retry to reload."
+          : "Unable to load latest data. Tap retry to reload."
+      );
+    } finally {
+      setIsLoaded(true);
+    }
+  }, []);
 
   useEffect(() => {
-    // Fetch profile name
     const localProfile = localStorage.getItem("admin_profile");
     if (localProfile) {
       try {
         const parsed = JSON.parse(localProfile);
         if (parsed.name) {
-          // Get the first name
-          setAdminName(parsed.name.split(' ')[0]);
+          setAdminName(parsed.name.split(" ")[0]);
         }
-      } catch (e) {}
+      } catch {}
     }
 
-    async function fetchDashboard() {
-      try {
-        const todayStr = new Date().toISOString().slice(0, 10);
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const tomorrowStr = tomorrow.toISOString().slice(0, 10);
-        
-        const [
-          { data: totalStaff },
-          { data: totalSetups },
-          { data: totalVehicles },
-          { data: todayEventsData },
-          { data: tomorrowEventsData },
-          { data: eventData }
-        ] = await Promise.all([
-          supabase.from("staff").select("id"),
-          supabase.from("setups").select("id"),
-          supabase.from("vehicles").select("id"),
-          supabase.from("events").select("id, vehicle_id, event_staff(staff_id), event_setups(setup_id)").eq("event_date", todayStr),
-          supabase.from("events").select("id, title, event_type, event_time, location").eq("event_date", tomorrowStr),
-          supabase.from("events")
-            .select(`
-              id, title, event_type, location, map_link, event_date, event_time, status,
-              event_setups (
-                quantity,
-                setups (name)
-              ),
-              event_staff (staff (name))
-            `)
-            .gte("event_date", todayStr)
-            .order("event_date")
-            .order("event_time")
-            .limit(5),
-        ]);
-
-        const totalStaffCount = totalStaff?.length || 0;
-        const totalSetupsCount = totalSetups?.length || 0;
-        const totalVehiclesCount = totalVehicles?.length || 0;
-
-        const assignedStaffIds = new Set();
-        const assignedSetupIds = new Set();
-        const assignedVehicleIds = new Set();
-
-        (todayEventsData || []).forEach(ev => {
-          if (ev.vehicle_id) assignedVehicleIds.add(ev.vehicle_id);
-          (ev.event_staff || []).forEach((s: any) => assignedStaffIds.add(s.staff_id));
-          (ev.event_setups || []).forEach((s: any) => assignedSetupIds.add(s.setup_id));
-        });
-
-        setSummary({
-          todays_events: todayEventsData?.length || 0,
-          total_staff: totalStaffCount,
-          available_staff: Math.max(0, totalStaffCount - assignedStaffIds.size),
-          total_setups: totalSetupsCount,
-          available_setups: Math.max(0, totalSetupsCount - assignedSetupIds.size),
-          total_vehicles: totalVehiclesCount,
-          available_vehicles: Math.max(0, totalVehiclesCount - assignedVehicleIds.size),
-        });
-
-        setTomorrowEventsCount(tomorrowEventsData?.length || 0);
-
-
-        if (eventData && eventData.length > 0) {
-          const formattedEvents = eventData.map((e: any) => ({
-            ...e,
-            setup_name: e.event_setups?.map((es: any) => `${es.setups?.name} (${es.quantity})`).join(', ') || null,
-            staff_count: e.event_staff?.length || 0,
-          }));
-          setEvents(formattedEvents);
+    // Hydrate from session cache immediately for instant tab-switching
+    try {
+      const cached = sessionStorage.getItem(DASHBOARD_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed.summary) setSummary(parsed.summary);
+        if (typeof parsed.tomorrowEventsCount === "number") {
+          setTomorrowEventsCount(parsed.tomorrowEventsCount);
         }
-      } catch (err) {
-        console.error("Error fetching dashboard:", err);
-      } finally {
+        if (Array.isArray(parsed.events)) setEvents(parsed.events);
         setIsLoaded(true);
       }
-    }
+    } catch {}
+
     fetchDashboard();
-  }, []);
+  }, [fetchDashboard]);
 
   if (!isLoaded) {
-    return <div className="min-h-screen bg-gray-50/50"></div>;
+    return <DashboardSkeleton adminName={adminName} />;
   }
 
   const nextEvent = events[0];
@@ -221,6 +275,19 @@ export default function Dashboard() {
 
       {/* ── Content Area ── */}
       <div className="px-4 pt-5 pb-4 space-y-5">
+        {fetchError && (
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+            <p className="text-xs font-semibold text-red-700">{fetchError}</p>
+            <button
+              type="button"
+              onClick={fetchDashboard}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold shrink-0 active:scale-95 transition-transform"
+            >
+              <RefreshCw size={12} />
+              Retry
+            </button>
+          </div>
+        )}
         {/* Admin Reminder Banner */}
         {tomorrowEventsCount > 0 && (
           <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-orange-200 rounded-2xl p-4 shadow-sm animate-[pulse_3s_ease-in-out_infinite]">
@@ -353,6 +420,51 @@ function ToolIcon({ icon, label, gradient }: any) {
         {icon}
       </div>
       <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tight">{label}</span>
+    </div>
+  );
+}
+
+function DashboardSkeleton({ adminName }: { adminName: string }) {
+  return (
+    <div className="min-h-screen bg-gray-50/50">
+      <div className="dashboard-header relative overflow-hidden">
+        <div className="relative z-10 px-5 pt-6 pb-20">
+          <div className="flex items-center gap-1.5 mb-3">
+            <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="text-[11px] font-semibold text-blue-100 uppercase tracking-widest">Dashboard</span>
+          </div>
+          <h1 className="text-[26px] font-extrabold text-white leading-tight">
+            Welcome,
+            <br />
+            <span className="bg-gradient-to-r from-white to-blue-100 bg-clip-text text-transparent">{adminName}</span>
+          </h1>
+          <div className="h-3.5 w-44 bg-white/20 rounded-full mt-2 animate-pulse" />
+        </div>
+      </div>
+
+      <div className="px-4 -mt-14 relative z-20">
+        <div className="grid grid-cols-2 gap-3">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="bg-white p-3.5 rounded-2xl shadow-[0_2px_12px_rgba(0,0,0,0.04)] animate-pulse">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-gray-100 flex-shrink-0" />
+                <div className="space-y-1.5 flex-1">
+                  <div className="h-5 w-10 bg-gray-200 rounded" />
+                  <div className="h-2.5 w-16 bg-gray-100 rounded" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="px-4 pt-5 pb-4 space-y-5">
+        <div className="h-14 w-full rounded-2xl bg-blue-100/70 animate-pulse" />
+        <div className="space-y-3">
+          <div className="h-4 w-32 bg-gray-200 rounded animate-pulse" />
+          <div className="h-32 w-full rounded-2xl bg-white border border-gray-100 animate-pulse" />
+        </div>
+      </div>
     </div>
   );
 }
