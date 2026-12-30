@@ -40,33 +40,60 @@ export async function POST(req: Request) {
       }
     `;
 
-    // Call Groq API (OpenAI-compatible, completely free)
-    const response = await fetch(GROQ_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: process.env.GROQ_VISION_MODEL || "qwen/qwen3.6-27b",
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "text", text: prompt },
+    // Call Groq API (OpenAI-compatible) with valid vision models and fallback on 404
+    const candidateModels = Array.from(
+      new Set([
+        process.env.GROQ_VISION_MODEL,
+        "meta-llama/llama-4-scout-17b-16e-instruct",
+        "meta-llama/llama-4-maverick-17b-128e-instruct",
+      ].filter((m): m is string => Boolean(m && m.trim())))
+    );
+
+    let response: Response | null = null;
+    for (const model of candidateModels) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      try {
+        response = await fetch(GROQ_API_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${apiKey}`,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model,
+            messages: [
               {
-                type: "image_url",
-                image_url: {
-                  url: image, // data:image/jpeg;base64,... format
-                },
+                role: "user",
+                content: [
+                  { type: "text", text: prompt },
+                  {
+                    type: "image_url",
+                    image_url: {
+                      url: image, // data:image/jpeg;base64,... format
+                    },
+                  },
+                ],
               },
             ],
-          },
-        ],
-        temperature: 0.2,
-        max_tokens: 1024,
-      }),
-    });
+            temperature: 0.2,
+            max_tokens: 1024,
+          }),
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      if (response.status !== 404) {
+        break;
+      }
+      console.warn(`Groq model "${model}" returned 404, trying fallback...`);
+    }
+
+    if (!response) {
+      return NextResponse.json({ error: "Failed to reach AI service" }, { status: 500 });
+    }
 
     if (!response.ok) {
       const errorData = await response.text();
