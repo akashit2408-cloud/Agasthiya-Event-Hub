@@ -520,7 +520,7 @@ ${previewUrl ? `📎 *View Invitation:*\n${previewUrl}\n\n` : ''}*AE | Agasthiya
                             )}
                             {member.payment_status === 'Paid' ? (
                               <span className="bg-green-100 text-green-700 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0">
-                                {member.payment_method === 'GPay' ? 'Paid (GPay)' : 'Paid'}
+                                Paid
                               </span>
                             ) : (
                               <span className="bg-red-50 text-red-600 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0">
@@ -780,12 +780,6 @@ ${previewUrl ? `📎 *View Invitation:*\n${previewUrl}\n\n` : ''}*AE | Agasthiya
                   Pay GPay
                 </button>
               </div>
-              <button
-                onClick={() => handleStaffPaymentSubmit('Paid')}
-                className="w-full py-3.5 bg-emerald-500 text-white rounded-2xl font-black text-sm uppercase tracking-widest active:scale-95 transition-transform shadow-lg shadow-emerald-500/25"
-              >
-                Mark as Paid
-              </button>
               {selectedStaffForPayment.payment_status === 'Paid' && (
                 <button
                   onClick={() => handleStaffPaymentSubmit('Unpaid')}
