@@ -191,7 +191,7 @@ function StaffCard({ id, name, role, status, assignedLabel, avatar_seed, mobile 
       
       <div className="flex items-center gap-2">
         <span className={cn("px-2.5 py-0.5 text-[9px] font-black rounded-full uppercase whitespace-nowrap", statusStyles[status])}>
-          {status === "Assigned" && assignedLabel ? `Assigned • ${assignedLabel}` : status}
+          {status === "Assigned" && assignedLabel ? assignedLabel : status}
         </span>
         <Link href={`/staff/${id}/edit`} className="p-2 bg-gray-50 rounded-xl shadow-none border border-gray-100 active:scale-95 transition-transform">
           <Pencil size={14} className="text-gray-600" />
