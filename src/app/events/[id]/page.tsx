@@ -780,6 +780,12 @@ ${previewUrl ? `📎 *View Invitation:*\n${previewUrl}\n\n` : ''}*AE | Agasthiya
                   Pay GPay
                 </button>
               </div>
+              <button
+                onClick={() => handleStaffPaymentSubmit('Paid')}
+                className="w-full py-3.5 bg-emerald-500 text-white rounded-2xl font-black text-sm uppercase tracking-widest active:scale-95 transition-transform shadow-lg shadow-emerald-500/25"
+              >
+                Mark as Paid
+              </button>
               {selectedStaffForPayment.payment_status === 'Paid' && (
                 <button
                   onClick={() => handleStaffPaymentSubmit('Unpaid')}
