@@ -43,7 +43,7 @@ export default function MobileLayout({ children }: { children: React.ReactNode }
 
     const timer = setTimeout(() => {
       handleSplashComplete();
-    }, 2400);
+    }, 2800);
     return () => clearTimeout(timer);
   }, [showSplash, handleSplashComplete]);
 
@@ -53,8 +53,10 @@ export default function MobileLayout({ children }: { children: React.ReactNode }
 
   if (isCheckingAuth || (!isAuthenticated && !isAuthPage)) {
     return (
-      <div className="mobile-container flex flex-col min-h-screen bg-white">
-        {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
+      <div className="mobile-container flex flex-col min-h-screen bg-[#050914]">
+        <AnimatePresence>
+          {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
+        </AnimatePresence>
       </div>
     );
   }
